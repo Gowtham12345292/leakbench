@@ -1,0 +1,145 @@
+"""
+LeakBench - LLM inference engine.
+
+Sends standardized benchmark questions to an LLM (via Groq API)
+and records predictions for later contamination analysis.
+"""
+
+import os
+import re
+import json
+import time
+from pathlib import Path
+from dotenv import load_dotenv
+from groq import Groq
+
+
+# ---------------------------------------------------------------------------
+# Setup
+# ---------------------------------------------------------------------------
+
+# Load environment variables from .env file
+load_dotenv()
+
+# Initialize Groq client - reads GROQ_API_KEY automatically from env
+client = Groq(api_key=os.getenv("GROQ_API_KEY"))
+
+DATA_DIR = Path(__file__).parent.parent / "data"
+
+
+def ask_model(prompt: str, model: str = "llama-3.1-8b-instant") -> str:
+    """
+    Send a prompt to a Groq-hosted model and return the raw response text.
+
+    We use a strict system message to force single-letter answers,
+    temperature=0 for reproducibility, and small max_tokens since we
+    only need the letter.
+    """
+    system_message = (
+        "You are answering multiple-choice questions. "
+        "Respond with ONLY the letter of the correct answer (A, B, C, or D). "
+        "Do not explain. Do not add any other text. "
+        "Your entire response must be a single letter."
+    )
+
+    response = client.chat.completions.create(
+        model=model,
+        messages=[
+            {"role": "system", "content": system_message},
+            {"role": "user", "content": prompt},
+        ],
+        temperature=0,
+        max_tokens=5,
+    )
+    return response.choices[0].message.content.strip()
+# ---------------------------------------------------------------------------
+# Answer extraction
+# ---------------------------------------------------------------------------
+
+def extract_mmlu_answer(raw_response: str) -> str:
+    """
+    LLMs often reply verbosely. Extract the single letter A/B/C/D.
+
+    Handles cases like:
+      "B"                        -> "B"
+      "B) 4"                     -> "B"
+      "The answer is B."         -> "B"
+      "I think B is correct."    -> "B"
+    """
+    match = re.search(r"\b([A-D])\b", raw_response)
+    return match.group(1) if match else "UNKNOWN"
+
+
+# ---------------------------------------------------------------------------
+# Benchmark runner
+# ---------------------------------------------------------------------------
+
+def run_mmlu_benchmark(
+    model: str = "llama-3.1-8b-instant",
+    num_questions: int = 20,
+    input_file: str = "mmlu_standardized.json",
+):
+    """
+    Run a model on N MMLU questions and print live progress + accuracy.
+    """
+    with open(DATA_DIR / input_file, "r", encoding="utf-8") as f:
+        questions = json.load(f)
+
+    questions = questions[:num_questions]
+
+    print(f"Running {model} on {len(questions)} MMLU questions...\n")
+    print("=" * 70)
+
+    results = []
+    correct_count = 0
+
+    for i, q in enumerate(questions):
+        raw = ask_model(q["prompt"], model=model)
+        predicted = extract_mmlu_answer(raw)
+        is_correct = predicted == q["correct_answer"]
+        if is_correct:
+            correct_count += 1
+
+        mark = "[OK]" if is_correct else "[X] "
+        print(f"[{i+1:3d}/{len(questions)}] {mark}  "
+              f"predicted={predicted}  correct={q['correct_answer']}  "
+              f"subject={q['metadata']['subject']}")
+
+        results.append({
+            "question_id": q["question_id"],
+            "subject": q["metadata"]["subject"],
+            "raw_response": raw,
+            "predicted": predicted,
+            "correct_answer": q["correct_answer"],
+            "is_correct": is_correct,
+        })
+
+        time.sleep(0.2)
+
+    accuracy = correct_count / len(questions)
+    print("=" * 70)
+    print(f"\nFinal accuracy: {correct_count}/{len(questions)} = {accuracy:.1%}")
+
+    output_file = DATA_DIR / f"results_{model.replace('/', '_')}_mmlu.json"
+    with open(output_file, "w", encoding="utf-8") as f:
+        json.dump({
+            "model": model,
+            "benchmark": "mmlu",
+            "num_questions": len(questions),
+            "accuracy": accuracy,
+            "results": results,
+        }, f, indent=2, ensure_ascii=False)
+
+    print(f"\nSaved full results to: {output_file}")
+    return results
+
+
+# ---------------------------------------------------------------------------
+# Main entry point
+# ---------------------------------------------------------------------------
+
+if __name__ == "__main__":
+    run_mmlu_benchmark(
+        model="llama-3.1-8b-instant",
+        num_questions=20,
+    )

@@ -22,11 +22,19 @@ from load_benchmarks import extract_final_answer
 # ---------------------------------------------------------------------------
 # MMLU -> unified format
 # ---------------------------------------------------------------------------
-
-def standardize_mmlu(limit: int | None = None) -> list[dict]:
-    """Load MMLU and convert every row into the unified schema."""
+def standardize_mmlu(limit: int | None = None, seed: int = 42) -> list[dict]:
+    """
+    Load MMLU and convert every row into the unified schema.
+    
+    Shuffles the dataset with a fixed seed so sampling is random across
+    subjects but reproducible across runs.
+    """
     
     dataset = load_dataset("cais/mmlu", "all", split="test")
+    
+    # Shuffle first so subject ordering doesn't bias our sample
+    dataset = dataset.shuffle(seed=seed)
+    
     if limit is not None:
         dataset = dataset.select(range(limit))
     
@@ -60,10 +68,12 @@ def standardize_mmlu(limit: int | None = None) -> list[dict]:
 # GSM8K -> unified format
 # ---------------------------------------------------------------------------
 
-def standardize_gsm8k(limit: int | None = None) -> list[dict]:
+def standardize_gsm8k(limit: int | None = None, seed: int = 42) -> list[dict]:
     """Load GSM8K and convert every row into the unified schema."""
     
     dataset = load_dataset("openai/gsm8k", "main", split="test")
+    dataset = dataset.shuffle(seed=seed)
+    
     if limit is not None:
         dataset = dataset.select(range(limit))
     
