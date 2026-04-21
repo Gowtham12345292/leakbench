@@ -170,7 +170,7 @@ def build_paraphrased_mmlu(num_questions: int = 30) -> list[dict]:
 # ---------------------------------------------------------------------------
 
 if __name__ == "__main__":
-    paraphrased = build_paraphrased_mmlu(num_questions=30)
+    paraphrased = build_paraphrased_mmlu(num_questions=100)
 
     # Save to disk so we never have to regenerate
     output_file = DATA_DIR / "mmlu_paraphrased.json"

@@ -129,19 +129,20 @@ def run_mmlu_benchmark(
 # ---------------------------------------------------------------------------
 # Main entry point
 # ---------------------------------------------------------------------------
-
 if __name__ == "__main__":
-    mode = sys.argv[1] if len(sys.argv) > 1 else "original"
+    # Usage:
+    #   python src/inference.py                                      (8B original, 100 Qs)
+    #   python src/inference.py paraphrased                          (8B paraphrased, 100 Qs)
+    #   python src/inference.py original llama-3.3-70b-versatile     (70B original, 100 Qs)
+    #   python src/inference.py paraphrased llama-3.3-70b-versatile  (70B paraphrased, 100 Qs)
 
-    if mode == "paraphrased":
-        run_mmlu_benchmark(
-            model="llama-3.1-8b-instant",
-            num_questions=30,
-            input_file="mmlu_paraphrased.json",
-        )
-    else:
-        run_mmlu_benchmark(
-            model="llama-3.1-8b-instant",
-            num_questions=30,
-            input_file="mmlu_standardized.json",
-        )
+    mode = sys.argv[1] if len(sys.argv) > 1 else "original"
+    model_name = sys.argv[2] if len(sys.argv) > 2 else "llama-3.1-8b-instant"
+
+    input_file = "mmlu_paraphrased.json" if mode == "paraphrased" else "mmlu_standardized.json"
+
+    run_mmlu_benchmark(
+        model=model_name,
+        num_questions=100,
+        input_file=input_file,
+    )
